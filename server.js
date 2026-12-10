@@ -8,6 +8,7 @@ import { reference,calendar,desk } from './atlas/views.js';
 import { daySummary,rangeSummary,occupancyMatrix,orderAudit,siteSummary } from './atlas/report.js';
 import { impact } from './gate/impact.js';
 import { lookup } from './gate/orders.js';
+import { loanDesk } from './journey/loans.js';
 import { search } from './journey/compose.js';
 import { explain } from './journey/reasons.js';
 
@@ -55,12 +56,13 @@ const reads = {
   audit:(state, query) => orderAudit(state,query.get('id')),
   'site-log':(state, query) => siteSummary(state,query.get('site')),
   order:(state, query) => lookup(state,query.get('id')),
+  loans:(state, query) => loanDesk(state,query.get('day'),query.get('site') ?? ''),
 };
 const previews = {
   search:(state, body) => search(state,body),
   inspect:(state, body) => explain(state,body.visit,body.slots),
 };
-const writes = ['book','cancel','admit','venue'];
+const writes = ['book','cancel','admit','venue','loan','place'];
 
 async function api(request,response,url,book) {
   const name = url.pathname.slice('/api/'.length);

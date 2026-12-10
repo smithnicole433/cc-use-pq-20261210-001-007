@@ -22,7 +22,7 @@ function criteria(input) {
 }
 
 function fingerprint(input, offers) {
-  const proof = offers.map(item => [item.id,item.free,item.closure?.version ?? 0]);
+  const proof = offers.map(item => [item.id,item.free,item.closure?.version ?? 0,item.hold ?? 0]);
   return createHash('sha256').update(JSON.stringify({input,proof})).digest('hex');
 }
 

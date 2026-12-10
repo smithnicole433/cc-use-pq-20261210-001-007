@@ -21,6 +21,14 @@ export function checkOrderShape(order) {
     number(item.people,1,order.visit.party,'到访人数');
     number(item.minute,0,1439,'到访时点');
   }
+  need(order.placements === undefined || typeof order.placements === 'object','order-shape','借场承接记录损坏',500);
+  for (const [id,placement] of Object.entries(order.placements ?? {})) {
+    const slot = order.slots.find(item => item.id === id);
+    need(slot && placement && typeof placement.site === 'string','order-shape','借场承接归属错误',500);
+    number(placement.people,1,order.visit.party,'承接人数');
+    number(placement.arrive,0,1440,'预计到达');
+    number(placement.slack,-1440,1440,'接驳余量');
+  }
   for (const slot of order.slots) {
     const approved = session(slot.id);
     need(approved.day === order.visit.day && approved.site === slot.site &&
@@ -35,12 +43,26 @@ export function validateState(state) {
   need(state && typeof state === 'object', 'state-shape', '账册根结构损坏', 500);
   need(state.orders && typeof state.orders === 'object', 'state-shape', '预约集合损坏', 500);
   need(state.closures && typeof state.closures === 'object', 'state-shape', '场务集合损坏', 500);
+  need(state.loans === undefined || typeof state.loans === 'object', 'state-shape', '借场集合损坏', 500);
+  for (const [id,loan] of Object.entries(state.loans ?? {})) {
+    need(loan && typeof loan === 'object' && loan.id === id,'loan-shape','借场记录编号不一致',500);
+    number(loan.version,1,100001,'借场版本');
+    need(Array.isArray(loan.slots) && loan.slots.length >= 1,'loan-shape','借场场次缺失',500);
+    need(Array.isArray(loan.slots) && new Set(loan.slots).size === loan.slots.length,'loan-shape','借场场次重复',500);
+    for (const slot of loan.slots) {
+      const approved = session(slot);
+      need(approved.day === loan.day && approved.site === loan.from,'loan-shape','借场场次归属不一致',500);
+    }
+    number(loan.seats,1,22,'借出工作位');
+    need(['active','ended'].includes(loan.status),'loan-shape','借场状态损坏',500);
+  }
   const totals = new Map();
   for (const [id,order] of Object.entries(state.orders)) {
     checkOrderShape(order);
     need(id === order.id,'order-shape','预约编号不一致',500);
     if (order.status === 'cancelled') continue;
     for (const item of order.slots) {
+      if (order.placements?.[item.id]) continue;
       const count = (totals.get(item.id) ?? 0) + order.visit.party;
       need(count <= session(item.id).capacity,'order-shape','记录占用超额',500);
       totals.set(item.id,count);

@@ -5,8 +5,9 @@ import { chromium } from 'playwright-core';
 import { build } from './bundle.js';
 import { launch } from '../server.js';
 import { openBook } from '../gate/book.js';
+import { inspect } from '../journey/compose.js';
 
-async function browserMeasurements(page) {
+export async function browserMeasurements(page) {
   return page.evaluate(()=>{
     const all = performance.getEntriesByType('resource').map(resource=>{
       const url = new URL(resource.name);
@@ -62,7 +63,7 @@ export async function measure({ mode='split',mobile=false,journey,seed }) {
     const manifest = await build(mode,dist);
     if(seed) {
       const book = openBook(file);
-      try { await seed(book); } finally { book.close(); }
+      try { await seed(book,inspect); } finally { book.close(); }
     }
     server = await launch({dist,file});
     browser = await chromium.launch({
@@ -92,7 +93,8 @@ export async function measure({ mode='split',mobile=false,journey,seed }) {
     await page.goto(server.origin);
     await page.locator('#calendar [data-open]').waitFor();
     const initial = await browserMeasurements(page);
-    const result = await journey(page,{context,origin:server.origin});
+    const sample = () => browserMeasurements(page);
+    const result = await journey(page,{context,origin:server.origin,sample});
     const ending = await browserMeasurements(page);
     const execution = executions(await page.coverage.stopJSCoverage(),manifest);
     const browserMetrics = await cdp.send('Performance.getMetrics');

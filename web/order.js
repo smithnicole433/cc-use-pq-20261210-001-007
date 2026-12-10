@@ -4,10 +4,17 @@ function stops(info,catalog) {
   return table('预约与到访',['工坊','场次','时段','步行','实际到访','影响'],info.slots.map((slot,index)=>{
     const attendance = info.attendance[slot.id];
     const issue = info.blocked.find(row=>row.id===slot.id);
+    const actual = info.actual?.[index];
+    const site = actual?.site && actual.site !== slot.site ?
+      catalog.workshops[slot.site].title + '（借至 ' + catalog.workshops[actual.site].title + '）' :
+      catalog.workshops[slot.site].title;
     return [
-      catalog.workshops[slot.site].title,slot.id,minute(slot.start)+'–'+minute(slot.end),
-      info.route[index].walk+' 分钟',attendance ? attendance.people + ' 人 · ' + minute(attendance.minute) : '未登记',
-      issue?.reason ?? '—',
+      site,slot.id,minute(slot.start)+'–'+minute(slot.end),
+      actual?.placed ? '承接 ' + catalog.workshops[actual.site].title : info.route[index].walk+' 分钟',
+      attendance ? attendance.people + ' 人 · ' + minute(attendance.minute) : '未登记',
+      issue ? issue.reason + (issue.kind === 'loan' && issue.reasons?.length ?
+        '（'+issue.reasons.map(item => item.reason === 'walk' ? '赶来不足 '+item.minutes+' 分钟' :
+          item.reason === 'capacity' ? '承接空间不足' : item.reason).join('；')+'）' : '') : '—',
     ];
   }));
 }

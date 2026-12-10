@@ -1,7 +1,8 @@
 import { code, need, number, words } from '../atlas/values.js';
 import { requireRole } from '../atlas/schedule.js';
 import { inspect } from '../journey/compose.js';
-import { blockedStops, recordAccess } from '../journey/places.js';
+import { blockedStops, awaitingPlacement, recordAccess } from '../journey/places.js';
+import { activeLoan, placementFor, actualSite, placeOrder, physicalClosure } from '../journey/loans.js';
 
 function get(state,id) {
   code(id,'行程');
@@ -56,7 +57,12 @@ export function admit(state,input,at) {
   need(order.status === 'reserved','cancelled','已取消的行程不能到访',409);
   const slot = order.slots.find(item => item.id === input.slot);
   need(slot,'wrong-slot','此场并非预约的一部分',409);
-  need(!state.closures[slot.id]?.closed,'venue-closed','场次停场，暂不能办理到访',409);
+  need(!physicalClosure(state,order,slot),'venue-closed','场次停场，暂不能办理到访',409);
+  const loan = activeLoan(state,slot.id);
+  if (loan) {
+    need(placementFor(order,slot.id),'loan-pending','这一团尚未登记借用场地，不能直接到访',409);
+    need(placementFor(order,slot.id).site === loan.to,'loan-moved','借用场地已经变化，须重新确认',409);
+  }
   need(!order.attendance[slot.id],'attendance','这一站已有到访记录',409);
   need(order.slots.slice(0,order.slots.indexOf(slot)).every(item => order.attendance[item.id]),
     'prior-stop','须先登记上一站到访',409);
@@ -73,13 +79,22 @@ export function venue(state,input,at) {
   return recordAccess(state,input,at);
 }
 
+export function place(state,input,at) {
+  return placeOrder(state,input,at);
+}
+
 export function lookup(state,id) {
   const order = get(state,id);
-  const blocked = order.status === 'cancelled' ? [] : blockedStops(state,order);
+  const blocked = order.status === 'cancelled' ? [] : [
+    ...blockedStops(state,order),
+    ...order.slots.map(slot => awaitingPlacement(state,order,slot)).filter(Boolean),
+  ];
   const visited = Object.keys(order.attendance).length;
   const stage = order.status === 'cancelled' ? 'cancelled' :
     blocked.length ? 'blocked' : visited === order.slots.length ? 'done' : visited ? 'visiting' : 'reserved';
-  return { ...order, blocked, visited, stage };
+  return { ...order, blocked, visited, stage, actual:order.slots.map(slot => ({
+    id:slot.id,site:actualSite(order,slot.id),placed:Boolean(placementFor(order,slot.id)),
+  })) };
 }
 
 export function listOrders(state, day) {

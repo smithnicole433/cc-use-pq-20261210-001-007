@@ -5,6 +5,7 @@ const views = {
   plan:() => import('./plan.js'),
   desk:() => import('./desk.js'),
   host:() => import('./host.js'),
+  loan:() => import('./loan.js'),
   audit:() => import('./audit.js'),
   street:() => import('./street.js'),
 };
@@ -40,20 +41,27 @@ function renderCalendar(data) {
   const workshops = Object.entries(catalog.workshops).filter(([key]) => !state.site || state.site === key);
   const list = tag('div',{class:'calendar-grid'},workshops.map(([key,row]) => {
     const offers = data.rows.filter(item => item.site === key);
-    const next = offers.find(item => !item.closure?.closed && item.free > 0);
+    const next = offers.find(item => !item.closed && item.free > 0);
     return tag('article',{},
       tag('h3',{},row.title),
       paragraph(row.topic + ' · ' + row.district),
       next ? paragraph('首个可约场次 ' + minute(next.start) + ' · 余 ' + next.free + ' 位') :
         paragraph('当前没有可约场次'),
+      offers.some(item => item.moved || item.held) ?
+        paragraph('借场期间留位 ' + offers.reduce((total,item) => total + (item.held || 0),0) + ' 位') : null,
     );
   }));
+  const condition = item => item.closed ? '停场' :
+    item.moved ? '借至 ' + catalog.workshops[item.moved].title :
+      item.held ? '开放 · 留 ' + item.held + ' 位' : '开放';
   const details = fold('查看时段及余额',table('场次余额',['场次','时段','已预约','可约','场务'],
     data.rows.map(item => [item.id,minute(item.start)+'–'+minute(item.end),item.booked,
-      item.closure?.closed ? 0 : item.free,item.closure?.closed ? item.closure.note : '开放'])));
+      item.closed ? 0 : item.free,condition(item)])));
   summary.replaceChildren(paragraph('开放 ' + data.totals.open + ' 场 · 当前可预约 ' + data.totals.free + ' 位',
     {'data-open':data.totals.open}),list,details);
   summary.setAttribute('aria-busy','false');
+  summary.dataset.day = data.day;
+  summary.dataset.site = state.site;
   performance.mark('calendar:visible');
 }
 
@@ -66,7 +74,10 @@ async function refresh() {
   const read = (name,args = {}) => request(name,{day:selection.day,...args},{signal});
   const probe = (name,values) => post(name,values,{signal});
   const report = error => {
-    if (live() && error.name !== 'AbortError') announce(error.message,true);
+    if (live() && error.name !== 'AbortError') {
+      console.error(error.stack ?? error.message);
+      announce(error.message,true);
+    }
   };
   const write = async (name,values,resultText,after) => {
     if (!live() || writing) return;

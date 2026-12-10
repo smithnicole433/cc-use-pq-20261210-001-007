@@ -55,9 +55,11 @@ export function orderAudit(state, id) {
     status: order.status,
     stage: order.stage,
     party: order.visit.party,
-    stops: order.slots.map(slot => ({
+    stops: order.slots.map((slot,index) => ({
       id: slot.id, site: slot.site, start: prettyTime(slot.start), end: prettyTime(slot.end),
       attendance: order.attendance[slot.id] ?? null,
+      actual: order.actual?.[index]?.site ?? slot.site,
+      placement: order.placements?.[slot.id] ?? null,
     })),
     records,
   };

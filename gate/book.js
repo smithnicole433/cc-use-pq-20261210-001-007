@@ -2,11 +2,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname,resolve } from 'node:path';
 import { createHash } from 'node:crypto';
-import { book,admit,venue,cancel } from './orders.js';
+import { book,admit,venue,cancel,place } from './orders.js';
 import { validateState } from '../atlas/guard.js';
+import { declareLoan,placeOrder } from '../journey/loans.js';
 import { code,need,object } from '../atlas/values.js';
 
-const handlers = { book,admit,venue,cancel };
+const handlers = { book,admit,venue,cancel,place,loan:declareLoan };
 const schema = `
   CREATE TABLE IF NOT EXISTS registry (
     key INTEGER PRIMARY KEY CHECK(key=1),
@@ -19,8 +20,30 @@ const schema = `
     digest TEXT NOT NULL,
     response TEXT NOT NULL CHECK(json_valid(response))
   ) STRICT;
-  INSERT OR IGNORE INTO registry VALUES(1,0,'{"orders":{},"closures":{}}');
+  INSERT OR IGNORE INTO registry VALUES(1,0,'{"orders":{},"closures":{},"loans":{}}');
 `;
+
+function migrate(db) {
+  const version = db.prepare('PRAGMA user_version').get().user_version;
+  if (version === 0) {
+    db.exec('BEGIN IMMEDIATE;' + schema + 'PRAGMA user_version=2;COMMIT;');
+    return;
+  }
+  if (version === 1) {
+    const state = JSON.parse(db.prepare('SELECT payload FROM registry WHERE key=1').get().payload);
+    if (!state.loans) state.loans = {};
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.prepare('UPDATE registry SET payload=? WHERE key=1').run(JSON.stringify(state));
+      db.exec('PRAGMA user_version=2;COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+    return;
+  }
+  if (version !== 2) throw new Error('不识别此账册版本');
+}
 
 function ordered(input) {
   if (Array.isArray(input)) return input.map(ordered);
@@ -35,9 +58,7 @@ export function openBook(path, clock = () => new Date()) {
   const db = new DatabaseSync(path);
   try {
     db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL');
-    const version = db.prepare('PRAGMA user_version').get().user_version;
-    if (version === 0) db.exec('BEGIN IMMEDIATE;' + schema + 'PRAGMA user_version=1;COMMIT;');
-    else if (version !== 1) throw new Error('不识别此账册版本');
+    migrate(db);
     if (db.prepare('PRAGMA quick_check').get().quick_check !== 'ok') throw new Error('预约账册校验失败');
   } catch (error) {
     db.close();

@@ -12,7 +12,7 @@ test('两套发布入口均指向真实内容，有指定业务区的独立包',
   const split=await build('split',path);
   const entry=split.scripts.find(item=>item.entry);
   assert.equal(split.scripts.filter(item=>item.entry).length,1);
-  assert.equal(entry.dynamic.length,5);
+  assert.equal(entry.dynamic.length,6);
   assert.ok(split.scripts.some(item=>item.id==='host'));
   assert.ok(split.scripts.some(item=>item.id==='audit'));
   assert.ok(split.scripts.some(item=>item.id==='street'));

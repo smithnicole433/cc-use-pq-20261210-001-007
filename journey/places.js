@@ -1,5 +1,6 @@
 import { number, need, words } from '../atlas/values.js';
 import { session, onDay } from '../atlas/schedule.js';
+import { activeLoan, spaceAt, placementFor, actualSite, loanForSlot, eligibility, physicalClosure } from './loans.js';
 
 export function occupied(state) {
   const counted = new Map();
@@ -16,7 +17,15 @@ export function availability(state, day) {
   const used = occupied(state);
   return onDay(day).map(item => {
     const booked = used.get(item.id) ?? 0;
-    return { ...item, booked, free: item.capacity - booked, closure: state.closures[item.id] ?? null };
+    const loan = activeLoan(state,item.id);
+    const previous = loanForSlot(state,item.id);
+    const space = spaceAt(state,item);
+    return {
+      ...item, booked, free: space.free, closure: state.closures[item.id] ?? null,
+      held: space.held, hold: space.hold ?? 0,
+      moved: loan ? { id:loan.id,to:loan.to,seats:loan.seats,version:loan.version } : null,
+      loanState: previous ? previous.status : null,
+    };
   });
 }
 
@@ -39,6 +48,20 @@ export function recordAccess(state, input, now) {
 }
 
 export function blockedStops(state, order) {
-  return order.slots.filter(slot => !order.attendance[slot.id] && state.closures[slot.id]?.closed)
-    .map(slot => ({ id:slot.id, reason:state.closures[slot.id].note }));
+  return order.slots.filter(slot => !order.attendance[slot.id] && physicalClosure(state,order,slot))
+    .map(slot => {
+      const closure = physicalClosure(state,order,slot);
+      return { id:slot.id, reason:closure.note, kind:'closure', closure:closure.id };
+    });
+}
+
+export function awaitingPlacement(state, order, slot) {
+  const loan = activeLoan(state,slot.id);
+  if (!loan || order.attendance[slot.id] || placementFor(order,slot.id)) return null;
+  const verdict = eligibility(state,order,slot);
+  return {
+    id:slot.id, reason:loan.note, kind:'loan', loan:loan.id,
+    site:actualSite(order,slot.id), to:loan.to,
+    reasons:verdict.reasons ?? [],
+  };
 }

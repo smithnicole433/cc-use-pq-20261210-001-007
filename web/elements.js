@@ -1,7 +1,7 @@
 export const stages = {
   reserved:'已预约', blocked:'需处理停场', visiting:'到访中', done:'全部已登记', cancelled:'已取消',
 };
-export const eventNames = {booked:'预约生效',cancelled:'取消',admitted:'站点到访'};
+export const eventNames = {booked:'预约生效',cancelled:'取消',admitted:'站点到访',placed:'借场承接'};
 
 export function tag(name,attributes,...children) {
   const node = document.createElement(name);
